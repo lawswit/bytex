@@ -1,0 +1,180 @@
+{
+  "schemaVersion": "2.0",
+  "id": "rsi-trend-dip",
+  "name": "RSI trend dip",
+  "description": "Buys oversold dips only while price holds above the slow EMA trend filter, exits on a fixed percent stop/target bracket.",
+  "instruments": [
+    {
+      "ref": "primary",
+      "marketKey": "bx-market:v2/SIM/BTCUSDT"
+    }
+  ],
+  "candleSeriesDefinitions": [
+    {
+      "ref": "main",
+      "instrument": "primary",
+      "step": 1,
+      "aggregation": "minute",
+      "priceType": "last",
+      "source": "provider"
+    }
+  ],
+  "parameters": [
+    {
+      "name": "rsiPeriod",
+      "type": "int",
+      "value": "14",
+      "min": "2",
+      "max": "100"
+    },
+    {
+      "name": "oversold",
+      "type": "decimal",
+      "value": "42",
+      "min": "5",
+      "max": "60"
+    },
+    {
+      "name": "trendPeriod",
+      "type": "int",
+      "value": "50",
+      "min": "10",
+      "max": "400"
+    },
+    {
+      "name": "size",
+      "type": "decimal",
+      "value": "0.2",
+      "min": "0.001",
+      "max": "10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bars",
+      "type": "data.bars",
+      "params": {
+        "candleSeries": "main"
+      }
+    },
+    {
+      "id": "price",
+      "type": "data.price"
+    },
+    {
+      "id": "rsi",
+      "type": "ind.rsi",
+      "params": {
+        "period": {
+          "$param": "rsiPeriod"
+        }
+      }
+    },
+    {
+      "id": "trend",
+      "type": "ind.ema",
+      "params": {
+        "period": {
+          "$param": "trendPeriod"
+        }
+      }
+    },
+    {
+      "id": "dip",
+      "type": "cond.compare",
+      "params": {
+        "op": "lt",
+        "value": {
+          "$param": "oversold"
+        }
+      }
+    },
+    {
+      "id": "uptrend",
+      "type": "cond.compare",
+      "params": {
+        "op": "gt"
+      }
+    },
+    {
+      "id": "both",
+      "type": "cond.all"
+    },
+    {
+      "id": "buy",
+      "type": "act.order",
+      "params": {
+        "side": "buy",
+        "orderType": "market",
+        "sizing": {
+          "mode": "fixed",
+          "value": {
+            "$param": "size"
+          }
+        },
+        "onlyWhenFlat": true
+      }
+    },
+    {
+      "id": "protect",
+      "type": "risk.exit",
+      "params": {
+        "stop": {
+          "anchor": "percent",
+          "offset": {
+            "value": "1.5"
+          }
+        },
+        "target": {
+          "unit": "percent",
+          "value": "3"
+        },
+        "trail": {
+          "enabled": false
+        },
+        "timeStopBars": 240
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "bars:bars",
+      "to": "rsi:bars"
+    },
+    {
+      "from": "bars:bars",
+      "to": "trend:bars"
+    },
+    {
+      "from": "rsi:value",
+      "to": "dip:a"
+    },
+    {
+      "from": "price:value",
+      "to": "uptrend:a"
+    },
+    {
+      "from": "trend:value",
+      "to": "uptrend:b"
+    },
+    {
+      "from": "dip:out",
+      "to": "both:a"
+    },
+    {
+      "from": "uptrend:out",
+      "to": "both:b"
+    },
+    {
+      "from": "both:out",
+      "to": "buy:trigger"
+    },
+    {
+      "from": "buy:position",
+      "to": "protect:position"
+    }
+  ],
+  "repeat": {
+    "enabled": true
+  }
+}
